@@ -31,6 +31,7 @@
     <header>
       <div class="brand"><i aria-hidden="true"></i>巡天御风冒险家协会</div>
       <div class="bar-controls">
+        <a id="profile-link" href="/profile.html" hidden>个人主页</a>
         <a id="rewards" href="/rewards.html" hidden>兑换奖赏</a>
         <a id="manage" href="admin.html" hidden>协会管理</a>
         <a id="online" href="http://127.0.0.1:8765/" hidden>协会账号登录</a>
@@ -57,6 +58,21 @@
         </div>
         <div id="entries"></div>
         <button type="button" id="lower">收起</button>
+      </div>
+    </dialog>
+    <dialog id="contract" aria-labelledby="contract-title">
+      <div class="scroll-sheet">
+        <div class="scroll-heading"><span id="scroll-kind">协会委托书</span><button id="scroll-back" type="button" aria-label="关闭卷轴">×</button></div>
+        <div class="scroll-writing" tabindex="0">
+          <h2 id="contract-title" tabindex="-1"></h2>
+          <p id="contract-detail"></p>
+          <p id="contract-reward"></p>
+        </div>
+        <div class="scroll-footer">
+          <p id="contract-status" role="status"></p>
+          <span class="wax" hidden aria-hidden="true">契</span>
+          <button id="sign" type="button">签订契约</button>
+        </div>
       </div>
     </dialog>
   </main>

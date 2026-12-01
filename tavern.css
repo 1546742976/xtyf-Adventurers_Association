@@ -292,3 +292,48 @@ a { color: var(--cream); text-underline-offset: .2em; }
 #settings { margin-top: 16px; }
 #settings summary { cursor: pointer; }
 #history p { padding: 10px 0; border-bottom: 1px solid #745937; overflow-wrap: anywhere; }
+.profile-page .member-card { background: linear-gradient(110deg,#26170efa,#25180ce8), url("assets/oak-plank.webp") center / cover; }
+.member-heading, .purse { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.member-heading h2 { overflow-wrap: anywhere; font-size: 30px; }
+.profile-page #intro { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 10px; }
+.profile-page #identity { color: #e3c99d; overflow-wrap: anywhere; }
+.profile-page form { margin-top: 15px; }
+.purse { border-top: 1px solid #856744; margin-top: 18px; padding-top: 12px; }
+.profile-page ul { list-style: none; margin: 0; padding: 0; }
+.profile-page li { padding: 8px 0; overflow-wrap: anywhere; }
+.profile-page li + li { border-top: 1px solid #655039; }
+.board-frame .title-plank {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
+  width: 100%; min-height: 65px; padding: 13px 22px;
+  border: 0; background: linear-gradient(90deg,#1a0d0470,#170d0630),url("assets/oak-plank.webp") center/100% 100%;
+  color: var(--cream); font-size: 20px; font-weight: bold; text-align: left;
+}
+.title-plank .illuminated { flex: none; }
+.board-frame .title-plank:focus-visible { outline-offset: -5px; }
+#contract {
+  margin: auto; position: fixed; inset: 0; width: min(460px,96vw); max-width: none;
+  height: min(570px,90svh); max-height: none; padding: 0; border: none; background: transparent; overflow: visible;
+  color: #39210f; color-scheme: light;
+}
+#contract::backdrop { background: #100a05aa; }
+.scroll-sheet {
+  height: 100%; padding: clamp(35px,9svh,66px) 13%; display: flex; flex-direction: column;
+  background: url("assets/contract-scroll.webp") center/100% 100% no-repeat;
+  filter: drop-shadow(0 12px 15px #10070499);
+}
+#contract[open] .scroll-sheet { animation: unroll .48s cubic-bezier(.18,.76,.25,1) backwards; }
+@keyframes unroll { from { transform: scaleY(.09); opacity:.5; } to {transform:scaleY(1);opacity:1;} }
+.scroll-heading,.scroll-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; }
+.scroll-heading { border-bottom: 1px solid #866035; letter-spacing:.12em; }
+.scroll-heading button { background: transparent; color: #472c17; border: 0; min-width:44px; font: 26px Georgia,serif; }
+.scroll-writing { overflow:auto; flex:1; min-height:0; padding: 10px 3px; overflow-wrap:anywhere; }
+.scroll-writing h2 { font-size:clamp(24px,4vw,33px); line-height:1.25; margin:8px 0 16px; }
+#contract-detail { white-space:pre-wrap; line-height:1.8; }
+#contract-reward { margin:18px 0; color:#5f361b; }
+.scroll-footer { border-top:1px solid #866035; padding-top:8px; }
+#sign { flex:none; margin-left:auto; padding:6px 14px; color:#fff0cf; background:#55311c; border:3px double #b99457; }
+#contract :focus-visible { outline-color:#754b1c; outline-offset:-2px; }
+.wax { flex:none; display:grid; place-items:center; width:54px; height:54px; border:5px double #d47c53; border-radius:47% 53% 49% 45%; background:radial-gradient(at 35% 25%,#b45132,#6d241d 75%); color:#ffce99; box-shadow:0 3px 4px #452c1b88; font-size:25px; transform:rotate(-9deg); }
+.sealed .wax { animation: stamp .5s ease-out; }
+@keyframes stamp { from { transform:translateY(-25px) scale(1.7) rotate(-16deg); opacity:0; } 70% {transform:scale(.92) rotate(-9deg);} }
+@media (prefers-reduced-motion:reduce) { #contract[open] .scroll-sheet,.sealed .wax { animation:none; } }

@@ -47,6 +47,7 @@ def initialize(directory):
     with closing(sqlite3.connect(database)) as db, db:
         db.executescript("""
             CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt TEXT,hash TEXT,role TEXT);
+            CREATE TABLE IF NOT EXISTS profiles(name TEXT PRIMARY KEY,nickname TEXT NOT NULL,bio TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,name TEXT,expires INTEGER);
             CREATE TABLE IF NOT EXISTS quests(id INTEGER PRIMARY KEY,name TEXT,detail TEXT,mark TEXT,coins INTEGER);
             CREATE TABLE IF NOT EXISTS progress(name TEXT,quest INTEGER,status TEXT,updated INTEGER,
@@ -165,6 +166,22 @@ class Handler(BaseHTTPRequestHandler):
         if not user:
             raise Problem(401, "请先登录")
         name, role = user
+        if path == "/api/profile":
+            if body is not None:
+                nickname = field(body, "nickname", 48)
+                bio = body.get("bio")
+                if not isinstance(bio, str) or len(bio) > 300:
+                    raise Problem(400, "简介最多 300 字")
+                db.execute("""INSERT INTO profiles VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET
+                              nickname=excluded.nickname, bio=excluded.bio""", (name, nickname, bio.strip()))
+            profile = db.execute("SELECT nickname,bio FROM profiles WHERE name=?", (name,)).fetchone()
+            result = dict(profile) if profile else {"nickname": name, "bio": ""}
+            result.update(name=name, role=role, balance=rewards.balance(db,name))
+            result["tasks"] = [dict(r) for r in db.execute("""SELECT q.name,q.mark,p.status,p.updated FROM progress p
+                JOIN quests q ON q.id=p.quest WHERE p.name=? ORDER BY p.updated DESC,q.id DESC""",(name,))]
+            result["orders"] = [dict(r) for r in db.execute("""SELECT r.title,d.cost,d.created FROM redemptions d
+                JOIN rewards r ON r.id=d.reward WHERE d.member=? ORDER BY d.id DESC""",(name,))]
+            return result
         if path.startswith("/api/rewards"):
             return rewards.dispatch(db,path,body,name,role,field,read_image,Problem)
         if body is None and path == "/api/me":
@@ -242,7 +259,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.database = initialize(args.data)
-    server.files = {ROOT / f for f in ("index.html","tavern.js","tavern.css","admin.html","admin.js","guild.js","rewards.html","rewards.js")}
+    server.files = {ROOT / f for f in ("index.html","tavern.js","tavern.css","admin.html","admin.js","guild.js","rewards.html","rewards.js","profile.html","profile.js")}
     server.files.update(f.resolve() for f in (ROOT / "assets").iterdir() if f.is_file() and not f.is_symlink())
     print(f"http://127.0.0.1:{server.server_port}   |   admin-login.txt: {args.data.resolve()}", flush=True)
     threading.Thread(target=rewards.notify_loop, args=(server.database,), daemon=True).start()

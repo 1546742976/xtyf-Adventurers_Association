@@ -139,6 +139,62 @@ function deliveryForm(quest) {
   });
 }
 
+const contract = document.querySelector('#contract');
+const sign = document.querySelector('#sign');
+const back = document.querySelector('#scroll-back');
+const contractStatus = document.querySelector('#contract-status');
+let inspectedQuest;
+
+function inspectContract(quest) {
+  inspectedQuest = quest;
+  contract.classList.remove('sealed');
+  document.querySelector('#scroll-kind').textContent = '协会委托书';
+  document.querySelector('#contract-title').textContent = quest.name;
+  document.querySelector('#contract-detail').textContent = quest.detail;
+  document.querySelector('#contract-reward').textContent = `委托报酬 · ${quest.coins} 铜币`;
+  contract.querySelector('.wax').hidden = true;
+  contractStatus.textContent = currentRole === 'reader' ? '只读账号可查阅委托。' : '';
+  back.disabled = false;
+  sign.disabled = false;
+  sign.hidden = currentRole === 'reader';
+  contract.showModal();
+  document.querySelector('#contract-title').focus({preventScroll:true});
+  contract.querySelector('.scroll-writing').scrollTop = 0;
+}
+
+back.addEventListener('click', () => contract.close());
+contract.addEventListener('cancel', event => { if (back.disabled) event.preventDefault(); });
+sign.addEventListener('click', async () => {
+  if (sign.disabled || currentRole === 'reader') return;
+  const quest = inspectedQuest;
+  sign.disabled = back.disabled = true;
+  try {
+    if (!offline) await guildRequest('action', { id: quest.id, action: 'take' });
+  } catch (problem) {
+    back.disabled = false;
+    sign.disabled = [401,403,409].includes(problem.status);
+    contractStatus.textContent = problem.message;
+    return;
+  }
+  progress[quest.id] = 'taken';
+  if (offline) saveProgress();
+  document.querySelector('#scroll-kind').textContent = '协会委托契约';
+  contractStatus.textContent = '契约已签订，委托已领取。';
+  sign.hidden = true;
+  contract.querySelector('.wax').hidden = false;
+  contract.classList.add('sealed');
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  await animate(contract.querySelector('.scroll-sheet'), [
+    {transform:'scaleY(1)'}, {transform:'scaleY(.1)', offset:.55},
+    {transform:'translateY(-12px) scaleY(.12)', offset:.7},
+    {transform:'translate(26vw,-30vh) rotate(12deg) scale(.45,.08)', opacity:0}
+  ], {duration:520,easing:'ease-in',fill:'forwards'});
+  contract.close();
+  contract.querySelector('.scroll-sheet').getAnimations().forEach(effect => effect.cancel());
+  speech.textContent = `「${quest.name}」就交给你了。办完来找我交差。`;
+  await closeBoard();
+});
+
 async function openBoard(delivering) {
   if (!offline) {
     try {
@@ -157,6 +213,19 @@ async function openBoard(delivering) {
   entries.replaceChildren();
   const available = quests.filter(quest => delivering ? progress[quest.id] === 'taken' : !progress[quest.id]);
   for (const quest of available) {
+    if (!delivering) {
+      const plank = document.createElement('button');
+      plank.type = 'button';
+      plank.className = 'quest title-plank';
+      plank.setAttribute('aria-haspopup', 'dialog');
+      const mark = document.createElement('span');
+      mark.className = 'illuminated';
+      mark.textContent = quest.mark;
+      plank.append(mark, document.createTextNode(quest.name));
+      plank.addEventListener('click', () => inspectContract(quest));
+      entries.append(plank);
+      continue;
+    }
     const row = document.createElement('article');
     row.className = 'quest';
     row.innerHTML = '<div><h3><span class="illuminated"></span></h3><p></p><span class="reward"></span></div><button type="button"></button>';
@@ -165,21 +234,9 @@ async function openBoard(delivering) {
     row.querySelector('p').textContent = quest.detail;
     row.querySelector('.reward').textContent = `报酬 · ${quest.coins} 铜币`;
     const action = row.querySelector('button');
-    action.textContent = currentRole === 'reader' ? '只读' : delivering ? '填写交付材料' : '接下委托';
+    action.textContent = currentRole === 'reader' ? '只读' : '填写交付材料';
     action.disabled = currentRole === 'reader';
-    action.addEventListener('click', async () => {
-      if (board.inert || (delivering ? progress[quest.id] !== 'taken' : progress[quest.id])) return;
-      if (delivering) { deliveryForm(quest); return; }
-      action.disabled = true;
-      if (!offline) {
-        try { await guildRequest('action', { id: quest.id, action: 'take' }); }
-        catch (problem) { await closeBoard(); reportProblem(problem); return; }
-      }
-      progress[quest.id] = 'taken';
-      if (offline) saveProgress();
-      speech.textContent = `「${quest.name}」就交给你了。办完来找我交差。`;
-      closeBoard();
-    });
+    action.addEventListener('click', () => deliveryForm(quest));
     entries.append(row);
   }
   if (!available.length) {
@@ -249,6 +306,7 @@ function showPage(moveFocus = false) {
   login.hidden = signedIn;
   hall.hidden = !signedIn;
   document.querySelector('#rewards').hidden = offline;
+  document.querySelector('#profile-link').hidden = offline;
   document.querySelector('#manage').hidden = offline || currentRole !== 'admin';
   document.querySelector('#online').hidden = !offline;
   document.title = (signedIn ? '酒馆吧台' : '登录') + ' · 巡天御风冒险家协会';
