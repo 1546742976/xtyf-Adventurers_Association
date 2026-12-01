@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231710">
+  <title>巡天御风冒险家协会</title>
+  <link rel="stylesheet" href="tavern.css">
+  <link rel="preload" href="assets/bar-panorama.webp" as="image">
+  <script src="guild.js" defer></script>
+  <script src="tavern.js" defer></script>
+</head>
+<body>
+  <audio id="theme" src="assets/hearthside-air.flac" preload="none" loop></audio>
+  <main id="login" class="entrance">
+    <section class="register" aria-labelledby="guild">
+      <h1 id="guild">巡天御风<span>冒险家协会</span></h1>
+      <div class="divider" aria-hidden="true"><i></i></div>
+      <form id="signin">
+        <label for="account">账号</label>
+        <input id="account" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p id="error" role="alert"></p>
+        <button class="brass" type="submit">进入酒馆</button>
+      </form>
+      <p class="hint" id="login-hint">演示账号 <b>guest</b><span> / </span>密码 <b>tavern</b> · <a href="http://127.0.0.1:8765/">协会账号登录</a></p>
+    </section>
+  </main>
+  <main id="hall" class="hall" hidden>
+    <header>
+      <div class="brand"><i aria-hidden="true"></i>巡天御风冒险家协会</div>
+      <div class="bar-controls">
+        <a id="rewards" href="/rewards.html" hidden>兑换奖赏</a>
+        <a id="manage" href="admin.html" hidden>协会管理</a>
+        <a id="online" href="http://127.0.0.1:8765/" hidden>协会账号登录</a>
+        <button type="button" id="music" aria-label="主题音乐" aria-pressed="false" title="播放《炉边小调》">音乐</button>
+        <button type="button" id="logout">退出登录</button>
+      </div>
+    </header>
+    <div class="counter" aria-hidden="true">
+      <div class="wide-shot"></div>
+      <div class="close-shot"></div>
+    </div>
+    <section class="conversation" aria-labelledby="hall-title">
+      <h1 id="hall-title" tabindex="-1">酒馆老板</h1>
+      <p id="speech" aria-live="polite"></p>
+      <div class="choices">
+        <button id="take" type="button" class="brass" aria-haspopup="dialog">领取任务</button>
+        <button id="turn-in" type="button" class="dark-button" aria-haspopup="dialog">交付任务</button>
+      </div>
+    </section>
+    <dialog id="board" aria-labelledby="board-title">
+      <div class="board-frame">
+        <div class="board-heading">
+          <h2 id="board-title" tabindex="-1"></h2>
+        </div>
+        <div id="entries"></div>
+        <button type="button" id="lower">收起</button>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>
