@@ -57,6 +57,9 @@ def initialize(directory):
         """)
         rewards.initialize(db)
         db.execute("BEGIN IMMEDIATE")
+        if "capacity" not in {row[1] for row in db.execute("PRAGMA table_info(quests)")}:
+            db.execute("ALTER TABLE quests ADD COLUMN capacity INTEGER NOT NULL DEFAULT 1 CHECK(capacity >= 1)")
+            db.execute("""UPDATE quests SET capacity = MAX(1, (SELECT COUNT(*) FROM progress WHERE quest=quests.id))""")
         if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             password = secrets.token_urlsafe(18)
             new_user(db, "admin", password, "admin")
@@ -192,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if body is None and path == "/api/quests":
             return {"role": role, "quests": [dict(r) for r in db.execute("""
-                SELECT q.*, p.status FROM quests q LEFT JOIN progress p ON p.quest=q.id AND p.name=?
+                SELECT q.*, (SELECT COUNT(*) FROM progress WHERE quest=q.id) AS claimed, p.status FROM quests q LEFT JOIN progress p ON p.quest=q.id AND p.name=?
                 ORDER BY q.id DESC""", (name,))]}
         if path == "/api/action" and body is not None:
             if role == "reader":
@@ -201,6 +204,10 @@ class Handler(BaseHTTPRequestHandler):
             if type(q) is not int or not db.execute("SELECT 1 FROM quests WHERE id=?", (q,)).fetchone():
                 raise Problem(404, "任务不存在")
             if body.get("action") == "take":
+                full = db.execute("""SELECT capacity <= (SELECT COUNT(*) FROM progress WHERE quest=?)
+                                     FROM quests WHERE id=?""", (q,q)).fetchone()[0]
+                if full:
+                    raise Problem(409, "任务名额已满")
                 changed = db.execute("INSERT OR IGNORE INTO progress VALUES(?,?,'taken',?)", (name,q,now))
             elif body.get("action") == "deliver":
                 note = field(body, "note", 1000)
@@ -213,12 +220,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400, "无效操作")
             if not changed.rowcount:
                 raise Problem(409, "任务状态已变化，请重新打开任务板")
+            if body.get("action") == "take":
+                signer = db.execute("SELECT nickname FROM profiles WHERE name=?", (name,)).fetchone()
+                return {"nickname": signer[0] if signer else name}
             return {}
         if role != "admin":
             raise Problem(403, "需要管理员权限")
         if path == "/api/admin" and body is None:
             return {"users": [dict(r) for r in db.execute("SELECT name,role FROM users ORDER BY name")],
-                    "quests": [dict(r) for r in db.execute("SELECT id,name FROM quests ORDER BY id DESC")],
+                    "quests": [dict(r) for r in db.execute("SELECT id,name,capacity FROM quests ORDER BY id DESC")],
                     "progress": [dict(r) for r in db.execute("""SELECT p.*, s.id AS submission, s.note FROM progress p
                         LEFT JOIN submissions s ON s.quest=p.quest AND s.name=p.name ORDER BY p.updated DESC""")]}
         if body is None and path.startswith("/api/submission/"):
@@ -226,12 +236,23 @@ class Handler(BaseHTTPRequestHandler):
             if not record:
                 raise Problem(404, "找不到交付图片")
             return {"image": "data:" + record["mime"] + ";base64," + base64.b64encode(record["image"]).decode("ascii")}
-        if path == "/api/publish" and body is not None:
+        if path in ("/api/publish", "/api/capacity") and body is not None:
+            capacity = body.get("capacity", 1) if path == "/api/publish" else body.get("capacity")
+            if type(capacity) is not int or not 1 <= capacity <= 9007199254740991:
+                raise Problem(400, "领取人数上限必须是正整数")
+            if path == "/api/capacity":
+                quest = body.get("id")
+                if type(quest) is not int or not db.execute("SELECT 1 FROM quests WHERE id=?", (quest,)).fetchone():
+                    raise Problem(404, "任务不存在")
+                if capacity < db.execute("SELECT COUNT(*) FROM progress WHERE quest=?", (quest,)).fetchone()[0]:
+                    raise Problem(409, "上限不能低于已领取人数")
+                db.execute("UPDATE quests SET capacity=? WHERE id=?", (capacity,quest))
+                return {}
             mark, coins = body.get("mark"), body.get("coins")
             if mark not in list("视机控宣硬") or type(coins) is not int or not 0 <= coins <= 100000:
                 raise Problem(400, "请选择分类，报酬范围为 0 到 100000")
-            db.execute("INSERT INTO quests(name,detail,mark,coins) VALUES(?,?,?,?)",
-                       (field(body,"name",80),field(body,"detail",1200),mark,coins))
+            db.execute("INSERT INTO quests(name,detail,mark,coins,capacity) VALUES(?,?,?,?,?)",
+                       (field(body,"name",80),field(body,"detail",1200),mark,coins,capacity))
             return {}
         if path in ("/api/create-user", "/api/role") and body is not None:
             target, new_role = field(body,"name",48), body.get("role")

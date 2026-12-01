@@ -4,20 +4,23 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>协会管理 · 巡天御风</title>
   <link rel="stylesheet" href="tavern.css">
-  <script defer src="guild.js"></script><script defer src="admin.js"></script>
+  <script defer src="guild.js"></script>
 </head>
 <body class="ledger">
-  <header><h1>协会管理</h1><div class="bar-controls"><a href="/rewards.html">奖赏管理</a><a href="/">返回吧台</a></div></header>
+  <header><h1>协会管理</h1><div class="bar-controls"><button id="music" type="button" aria-label="主题音乐" aria-pressed="false">音乐</button><a href="/rewards.html">奖赏管理</a><a href="/">返回吧台</a></div></header>
   <main>
     <p id="notice" role="status"></p>
     <div id="administration" hidden>
-      <section id="delivered"><h2>已交付任务</h2><button id="refresh">刷新记录</button><div id="deliveries"></div></section>
+      <section id="delivered"><h2>已交付任务</h2><button id="refresh">刷新记录</button><div id="deliveries"></div>
+        <button id="toggle-deliveries" type="button" aria-controls="deliveries" aria-expanded="false" hidden>展开</button>
+      </section>
       <section><h2>发布委托</h2>
         <form id="publish">
           <label>任务名<input name="name" maxlength="80" required></label>
           <label>要求<textarea name="detail" maxlength="1200" required></textarea></label>
           <label>分类<select name="mark"><option>视</option><option>机</option><option>控</option><option>宣</option><option>硬</option></select></label>
           <label>铜币报酬<input name="coins" type="number" value="5" min="0" max="100000" required></label>
+          <label>最多领取人数<input name="capacity" type="number" min="1" step="1" value="1" required></label>
           <button>发布任务</button>
         </form>
       </section>

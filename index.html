@@ -8,10 +8,9 @@
   <link rel="stylesheet" href="tavern.css">
   <link rel="preload" href="assets/bar-panorama.webp" as="image">
   <script src="guild.js" defer></script>
-  <script src="tavern.js" defer></script>
+  
 </head>
 <body>
-  <audio id="theme" src="assets/hearthside-air.flac" preload="none" loop></audio>
   <main id="login" class="entrance">
     <section class="register" aria-labelledby="guild">
       <h1 id="guild">巡天御风<span>冒险家协会</span></h1>
@@ -62,18 +61,37 @@
     </dialog>
     <dialog id="contract" aria-labelledby="contract-title">
       <div class="scroll-sheet">
-        <div class="scroll-heading"><span id="scroll-kind">协会委托书</span><button id="scroll-back" type="button" aria-label="关闭卷轴">×</button></div>
         <div class="scroll-writing" tabindex="0">
+          <span id="scroll-kind">协会委托书</span>
           <h2 id="contract-title" tabindex="-1"></h2>
           <p id="contract-detail"></p>
           <p id="contract-reward"></p>
+          <form id="delivery" class="delivery" hidden>
+            <label>完成图片<input name="picture" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="picture-hint" required></label>
+            <small id="picture-hint">JPG、PNG 或 WebP，最多 5 MB</small>
+            <label>完成备注<textarea name="note" maxlength="1000" rows="3" required placeholder="说明你完成了什么"></textarea></label>
+          </form>
         </div>
-        <div class="scroll-footer">
-          <p id="contract-status" role="status"></p>
-          <span class="wax" hidden aria-hidden="true">契</span>
-          <button id="sign" type="button">签订契约</button>
+        <div class="signature" hidden>
+          <svg viewBox="0 0 160 38" aria-hidden="true"><path pathLength="1"/><path pathLength="1" transform="translate(160 0) scale(-1 1)"/></svg>
+          <span></span>
         </div>
+        <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+          <symbol id="quill" viewBox="0 0 72 92"><defs>
+            <linearGradient id="plume" x2=".9" y2=".6"><stop stop-color="#301f16"/><stop offset=".45" stop-color="#806644"/><stop offset=".52" stop-color="#f7dfa5"/><stop offset="1" stop-color="#a17a40"/></linearGradient>
+          </defs><path fill="url(#plume)" stroke="#503619" d="M14 70C12 49 23 31 38 17L36 25Q48 10 65 4Q64 19 57 30L48 35L55 33Q50 45 38 51L44 50Q33 63 14 70Z"/>
+          <path fill="none" stroke="#553a21" stroke-linecap="round" stroke-width="2" d="M8 82Q26 46 58 13M20 58l1-15m6 5 1-14m4 7 13-7m-23 22 14-6"/>
+          <path fill="#b48b4a" stroke="#51351c" d="M17 64l3 2-7 13-7 8 3-11Z"/></symbol>
+        </svg>
+        <button id="send-delivery" class="quill-action" type="submit" form="delivery" aria-label="提交交付" title="提交交付" hidden>
+          <svg viewBox="0 0 72 92" aria-hidden="true"><use href="#quill"/></svg>
+        </button>
+        <button id="sign" class="quill-action" type="button" aria-label="签订契约" title="签订契约">
+          <svg viewBox="0 0 72 92" aria-hidden="true"><use href="#quill"/></svg>
+        </button>
       </div>
+      <img class="wax" src="assets/moon-seal.webp" alt="月牙罗盘火漆印" hidden>
+      <p id="contract-status" role="status"></p>
     </dialog>
   </main>
 </body>
