@@ -265,6 +265,7 @@ button:active { transform: translateY(1px); }
 #music[aria-pressed="true"]::before {
   background: var(--brass);
 }
+.hall-tools { position: fixed; top: 16px; right: 20px; z-index: 6; }
 .room-corners {
   display: flex;
   flex-wrap: wrap;
@@ -357,7 +358,7 @@ button:active { transform: translateY(1px); }
 }
 .board-raised .close-shot { transform: translateX(calc(-33.33% - 26vw)) scale(.89); }
 .hall:has(dialog[open]) .scene-hotspots,
-.hall:has(dialog[open]) .hud-sound {
+.hall:has(dialog[open]) .hall-tools {
   opacity: 0;
   pointer-events: none;
 }
@@ -984,10 +985,8 @@ body.guild-entering > main {
 }
 
 .notice-plaque {
-  left: 47%; top: 45%; padding: .55em 1em; min-height: 44px;
-  color: var(--cream); border: 3px double #bd975e;
-  background: #382516 url("assets/oak-plank.webp") center / cover;
-  box-shadow: 0 3px 7px #180c07bf;
+  left: 42.8%; top: 28%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; box-shadow: none; filter: none;
 }
 #notices {
   width: min(32rem, 90vw); max-height: 82dvh; box-sizing: border-box;

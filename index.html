@@ -88,7 +88,11 @@
     </dialog>
   </main>
   <main id="hall" class="hall" hidden>
-    <button type="button" id="music" class="hud-sound" aria-label="声音" aria-pressed="false">声音</button>
+    <nav class="hall-tools room-corner-tools" aria-label="酒馆工具">
+      <a class="wood-sign" id="back-manager" data-staff-link href="/guild" hidden>员工通道</a>
+      <a class="wood-sign" data-local-admin href="admin.html" title="发布与审核委托" hidden>协会管理</a>
+      <button type="button" id="music" class="hud-sound" aria-label="声音" aria-pressed="false">声音</button>
+    </nav>
     <div class="counter">
       <div class="wide-shot" aria-hidden="true"></div>
       <div class="close-shot">
@@ -103,19 +107,14 @@
               <span class="spot-beacon" aria-hidden="true"></span>
               <span class="spot-plaque"><strong>冒险家名册</strong><small>个人主页</small></span>
             </a>
-            <a class="scene-spot is-staff" id="back-manager" data-staff-link href="/guild" data-scene-spot="staff" style="left:42.8%;top:28%;" hidden>
-              <span class="spot-beacon" aria-hidden="true"></span>
-              <span class="spot-plaque"><strong>员工通道</strong><small>内部工作台</small></span>
-            </a>
-            <a class="scene-spot is-staff" data-local-admin href="admin.html" style="left:42.8%;top:28%;" hidden>
-              <span class="spot-beacon" aria-hidden="true"></span>
-              <span class="spot-plaque"><strong>协会管理</strong><small>发布与审核委托</small></span>
-            </a>
             <a class="scene-spot" href="rewards.html" data-scene-spot="rewards" style="left:56.2%;top:37%;">
               <span class="spot-beacon" aria-hidden="true"></span>
               <span class="spot-plaque"><strong>珍宝柜台</strong><small>奖赏兑换</small></span>
             </a>
-            <button class="scene-spot notice-plaque" data-read-notices type="button" aria-haspopup="dialog">酒馆公告</button>
+            <button class="scene-spot notice-plaque" data-read-notices type="button" aria-haspopup="dialog" aria-label="酒馆公告">
+              <span class="spot-beacon" aria-hidden="true"></span>
+              <span class="spot-plaque"><strong>酒馆公告</strong><small>协会通告</small></span>
+            </button>
           </nav>
         </div>
       </div>
@@ -132,8 +131,6 @@
         <button data-read-notices type="button" aria-haspopup="dialog">酒馆公告</button>
         <a href="profile.html">冒险家名册</a>
         <a href="rewards.html">珍宝柜台</a>
-        <a data-staff-link href="/guild" hidden>员工通道</a>
-        <a data-local-admin href="admin.html" hidden>协会管理</a>
         <button type="button" data-action="logout">推门离店</button>
       </nav>
     </section>
