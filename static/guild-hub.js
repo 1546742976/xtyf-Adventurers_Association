@@ -59,6 +59,9 @@
     return data;
   }
 
+  const noticePanel = document.querySelector('[data-notice-admin]');
+  const refreshNotices = noticePanel && mountNoticeAdmin(noticePanel, body => apiJson('/association/api/admin/announcements', body));
+
   function openDialog(id) {
     document.getElementById(id)?.showModal();
   }
@@ -82,6 +85,7 @@
     panes.forEach(pane => {
       pane.hidden = pane.dataset.pane !== name;
     });
+    if (name === 'announcements') refreshNotices();
     if (name === 'redemptions' && state) loadRedemptions();
   }
 

@@ -109,9 +109,11 @@ function mountAdmin(page) {
     showDeliveries(deliveriesToggle.getAttribute('aria-expanded') === 'true');
   }
 
+  const refreshNotices = mountNoticeAdmin(page.querySelector('[data-notice-admin]'), body => guildRequest('admin/announcements', body));
   async function refresh() {
     const state = await guildRequest('admin');
     panel.hidden = false;
+    void refreshNotices();
     renderDeliveries(state);
     const records = page.querySelector('#records');
     records.replaceChildren();
@@ -174,4 +176,85 @@ function mountAdmin(page) {
   bind(create, 'create-user', () => Object.fromEntries(new FormData(create)), '账号已创建');
   page.querySelector('#refresh').addEventListener('click', () => refresh().catch(failed));
   refresh().then(() => { if (page.isConnected) startGuildMusic(); }).catch(failed);
+}
+
+function mountNoticeAdmin(panel, request) {
+  const form = panel.querySelector('form');
+  const submit = form.querySelector('[type="submit"]');
+  const cancel = form.querySelector('[data-cancel-edit]');
+  const feedback = panel.querySelector('[role="status"]');
+  const list = panel.querySelector('[data-notice-list]');
+  let editing = null;
+  let revision = 0;
+
+  function clearEditor() {
+    editing = null;
+    form.reset();
+    submit.textContent = '发布公告';
+    cancel.hidden = true;
+  }
+  cancel.addEventListener('click', clearEditor);
+
+  async function refresh() {
+    const current = ++revision;
+    try {
+      const {items} = await request();
+      if (current !== revision) return;
+      list.textContent = items.length ? '' : '暂无酒馆公告';
+      for (const item of items) {
+        const row = document.createElement('article');
+        const heading = document.createElement('h3');
+        const date = document.createElement('small');
+        const content = document.createElement('p');
+        heading.textContent = item.title;
+        date.textContent = new Date(item.published * 1000).toLocaleDateString('zh-CN') + (item.withdrawn ? ' · 已撤下' : '');
+        content.textContent = item.content;
+        row.append(heading, date, content);
+        if (!item.withdrawn) {
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.className = 'btn';
+          edit.textContent = '修改';
+          edit.onclick = () => {
+            editing = item.id;
+            form.elements.title.value = item.title;
+            form.elements.content.value = item.content;
+            cancel.hidden = false;
+            submit.textContent = '保存修改';
+            form.elements.title.focus();
+          };
+          const withdraw = document.createElement('button');
+          withdraw.type = 'button';
+          withdraw.className = 'btn';
+          withdraw.textContent = '撤下';
+          withdraw.onclick = async () => {
+            withdraw.disabled = true;
+            try {
+              await request({action: 'withdraw', id: item.id});
+              if (editing === item.id) clearEditor();
+              feedback.textContent = '公告已撤下';
+              await refresh();
+            } catch (error) { feedback.textContent = error.message; }
+            finally { withdraw.disabled = false; }
+          };
+          row.append(edit, withdraw);
+        }
+        list.append(row);
+      }
+    } catch (error) { feedback.textContent = error.message; }
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (form.inert) return;
+    form.inert = true;
+    try {
+      const action = editing === null ? 'publish' : 'edit';
+      await request({action, id: editing, title: form.elements.title.value, content: form.elements.content.value});
+      clearEditor();
+      feedback.textContent = action === 'publish' ? '公告已发布' : '修改已保存';
+      await refresh();
+    } catch (error) { feedback.textContent = error.message; }
+    finally { form.inert = false; }
+  });
+  return refresh;
 }

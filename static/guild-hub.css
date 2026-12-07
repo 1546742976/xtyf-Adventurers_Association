@@ -566,3 +566,9 @@
     transition: none;
   }
 }
+
+[data-notice-form] { display: grid; gap: .75rem; }
+[data-notice-form] label { display: grid; gap: .35rem; }
+[data-notice-form] button { justify-self: start; }
+[data-notice-list] article { border-top: 1px solid currentColor; margin-top: 1rem; overflow-wrap: anywhere; }
+[data-notice-list] p { white-space: pre-wrap; }

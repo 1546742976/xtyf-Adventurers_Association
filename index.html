@@ -115,6 +115,7 @@
               <span class="spot-beacon" aria-hidden="true"></span>
               <span class="spot-plaque"><strong>珍宝柜台</strong><small>奖赏兑换</small></span>
             </a>
+            <button class="scene-spot notice-plaque" data-read-notices type="button" aria-haspopup="dialog">酒馆公告</button>
           </nav>
         </div>
       </div>
@@ -128,6 +129,7 @@
       </div>
       <a id="tavern-offline-favorites" class="tavern-offline-link" href="/static/pwa/offline.html#favorites" hidden>离线收藏</a>
       <nav class="mobile-scene-dock" aria-label="酒馆快捷去处">
+        <button data-read-notices type="button" aria-haspopup="dialog">酒馆公告</button>
         <a href="profile.html">冒险家名册</a>
         <a href="rewards.html">珍宝柜台</a>
         <a data-staff-link href="/guild" hidden>员工通道</a>
@@ -135,6 +137,11 @@
         <button type="button" data-action="logout">推门离店</button>
       </nav>
     </section>
+    <dialog id="notices" aria-labelledby="notices-title">
+      <h2 id="notices-title" tabindex="-1">酒馆公告</h2>
+      <div class="notice-pages" aria-live="polite"></div>
+      <button class="dark-button" type="button">收起</button>
+    </dialog>
     <dialog id="board" aria-labelledby="board-title">
       <aside class="board-install" aria-labelledby="board-install-title" data-guild-install hidden>
         <strong id="board-install-title">酒保</strong>
