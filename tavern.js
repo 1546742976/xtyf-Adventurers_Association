@@ -9,6 +9,16 @@ function mountHall(page, signal) {
   const progressKey = sessionKey + '.quests';
   const questMarks = Object.freeze({ vision: '视', mechanics: '机', control: '控', publicity: '宣', hardware: '硬' });
   const offline = location.protocol === 'file:';
+  let isInternalUser = false;
+  if (integratedGuild) {
+    login.hidden = true;
+    hall.hidden = true;
+  } else if (!offline) {
+    page.querySelector('#account-actions').hidden = false;
+    page.querySelector('#login-hint').hidden = true;
+    setupAccountDialog(page, account, password, 'signup');
+    setupAccountDialog(page, account, password, 'reset');
+  }
   let currentRole = 'member';
   let quests = [
     { id: 'hearth', mark: questMarks.control, name: '给壁炉添柴', detail: '从后院搬来一捆干柴，堆在炉边。', coins: 5 },
@@ -16,13 +26,16 @@ function mountHall(page, signal) {
     { id: 'letter', mark: questMarks.publicity, name: '送信到驿站', detail: '把盖着协会火漆的信送到北门驿站。', coins: 12 },
   ];
   const board = page.querySelector('#board');
+  const showInstall = window.XTYFPWA?.mountGuildInstallHint(board.querySelector('[data-guild-install]'), signal);
   let boardLift = null;
+  let boardCommand = 0;
   const entries = page.querySelector('#entries');
   const boardTitle = page.querySelector('#board-title');
   const speech = page.querySelector('#speech');
   const conversation = page.querySelector('.conversation');
   const take = page.querySelector('#take');
   const turnIn = page.querySelector('#turn-in');
+  const sharedPicture = integratedGuild ? window.XTYFPwaShare : null;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const greeting = '冒险家，今天是来领份差事，还是来交差？';
   const finished = '今天的差事都办妥了。';
@@ -53,12 +66,15 @@ function mountHall(page, signal) {
   }
 
   async function arrive() {
-    login.inert = true;
-    await animate(login.querySelector('.register'), [{ opacity: 1 }, { opacity: 0 }], 150);
+    if (!integratedGuild) {
+      login.inert = true;
+      await animate(login.querySelector('.register'), [{ opacity: 1 }, { opacity: 0 }], 150);
+    }
     setSession(true);
     showPage();
     login.inert = false;
     hall.inert = true;
+    playArrivalDoors();
     await Promise.all([
       animate(hall.querySelector('.wide-shot'), [{ transform: 'scale(1)' }, { transform: 'scale(1.65)' }], 1050),
       animate(hall.querySelector('.close-shot'), [{ opacity: 0 }, { opacity: 0, offset: .28 }, { opacity: 1 }], 1050),
@@ -70,21 +86,29 @@ function mountHall(page, signal) {
 
   const delivery = page.querySelector('#delivery');
   const sendDelivery = page.querySelector('#send-delivery');
+  const contractClose = page.querySelector('#contract-close');
+  const contractReviewNote = page.querySelector('#contract-review-note');
+  const acceptsPicture = file => ['image/jpeg','image/png','image/webp'].includes(file.type);
+  const pictureLimit = 5 * 1024 * 1024;
+  let deliveryDraft;
   delivery.addEventListener('submit', async event => {
     event.preventDefault();
     if (delivery.inert || delivery.hidden || currentRole === 'reader') return;
     const quest = inspectedQuest;
+    const draft = deliveryDraft;
     const {picture, note} = delivery.elements;
     const message = contractStatus;
-    const file = picture.files[0];
+    const file = draft ? draft.files()[0] : picture.files[0];
     if (!note.value.trim()) { message.textContent = '请填写完成备注'; note.focus(); return; }
-    if (!file || !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    if (!file || !acceptsPicture(file) || file.size > pictureLimit) {
       message.textContent = '请选择 5 MB 以内的 JPG、PNG 或 WebP 图片';
       return;
     }
     delivery.inert = sendDelivery.disabled = contractBusy = true;
+    contractClose.hidden = true;
     message.textContent = '正在提交…';
     try {
+      const revisions = await draft?.submitted();
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -99,20 +123,27 @@ function mountHall(page, signal) {
       } else {
         await guildRequest('action', receipt);
       }
-      progress[quest.id] = 'done';
+      progress[quest.id] = offline ? 'done' : 'submitted';
       if (offline) saveProgress();
-      speech.textContent = `${offline ? '演示交付完成。' : '交付材料已保存。'}干得好，这是你的报酬：${quest.coins} 枚铜币。${allDone() ? finished : ''}`;
+      await draft?.removeSubmitted(revisions).catch(() => {});
     } catch (problem) {
       message.textContent = problem.message || '提交失败，请重试';
       delivery.inert = sendDelivery.disabled = contractBusy = false;
+      contractClose.hidden = false;
       return;
     }
-    delivery.hidden = sendDelivery.hidden = true;
-    message.textContent = '任务已交付';
+    delivery.hidden = sendDelivery.hidden = contractReviewNote.hidden = true;
+    message.textContent = offline ? '任务已交付' : '已提交审核，审核通过后发放铜币';
+    if (page.isConnected) playCue('receipt');
     await pause(3000);
     message.textContent = '';
     await sealContract();
     await closeBoard();
+    if (page.isConnected && signedIn) {
+      speech.textContent = offline
+        ? keeperReply('deliver') + ` 报酬 · ${quest.coins} 枚铜币。${allDone() ? finished : ''}`
+        : keeperReply('deliver') + ` 交付材料已提交审核，审核通过后发放 ${quest.coins} 枚铜币。`;
+    }
   });
 
   const contract = page.querySelector('#contract');
@@ -128,9 +159,14 @@ function mountHall(page, signal) {
   function inspectContract(quest, delivering) {
     inspectedQuest = quest;
     contract.classList.toggle('hand-in', delivering);
+    deliveryDraft?.destroy();
     delivery.reset();
     delivery.hidden = sendDelivery.hidden = !delivering || currentRole === 'reader';
     delivery.inert = sendDelivery.disabled = false;
+    deliveryDraft = delivery.hidden ? null : window.XTYFDrafts?.bind(delivery, {
+      collection: 'tavern-delivery', key: String(quest.id), fields: ['note'], fileField: 'picture',
+      maxFiles: 1, maxBytes: pictureLimit, accepts: acceptsPicture, title: quest.name,
+    });
     contract.classList.remove('folding','sealed','departing');
     contract.querySelector('.signature').hidden = true;
     contractStatus.classList.remove('visually-hidden');
@@ -138,9 +174,22 @@ function mountHall(page, signal) {
     page.querySelector('#contract-title').textContent = quest.name;
     page.querySelector('#contract-detail').textContent = quest.detail;
     page.querySelector('#contract-reward').textContent = `委托报酬 · ${quest.coins} 铜币`;
+    window.XTYFPwaFavorites?.bindSave(
+      page.querySelector('#contract-save-offline'),
+      page.querySelector('#contract-offline-status'),
+      {kind: 'quest', id: quest.id, title: quest.name, detail: quest.detail}
+    );
+    if (delivering && quest.review_status === 'rejected' && quest.review_note) {
+      contractReviewNote.textContent = `上次交付未通过审核：${quest.review_note}（请修改后重新提交）`;
+      contractReviewNote.hidden = false;
+    } else {
+      contractReviewNote.textContent = '';
+      contractReviewNote.hidden = true;
+    }
     contract.querySelector('.wax').hidden = true;
     contractStatus.textContent = currentRole === 'reader' ? '只读账号可查阅委托。' : '';
     contractBusy = false;
+    contractClose.hidden = false;
     const full = remainingSlots(quest) === 0;
     sign.disabled = full;
     if (!delivering) {
@@ -149,16 +198,50 @@ function mountHall(page, signal) {
     }
     sign.hidden = delivering || full || currentRole === 'reader';
     contract.showModal();
+    playCue('open');
     page.querySelector('#contract-title').focus({preventScroll:true});
     contract.querySelector('.scroll-writing').scrollTop = 0;
   }
 
-  contract.addEventListener('click', event => {
-    if (contractBusy || event.target !== contract) return;
-    const rect = contract.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) contract.close();
+  async function attachSharedPicture(quest, file) {
+    if (!signedIn || currentRole === 'reader' || progress[quest.id] !== 'taken' || contractBusy) return false;
+    if (!contract.open || inspectedQuest.id !== quest.id || delivery.hidden) inspectContract(quest, true);
+    const draft = deliveryDraft;
+    if (!draft) return false;
+    await draft.ready;
+    if (deliveryDraft !== draft || !contract.open) return false;
+    if (draft.files().length && !window.confirm('用分享进来的图片替换草稿中的图片？')) return false;
+    return draft.attachFiles([file]);
+  }
+
+  function bindBackdropDismiss(dialog, canClose, onClose) {
+    let pointerDownOutside = false;
+    const isOutside = event => {
+      if (event.target !== dialog) return false;
+      const rect = dialog.getBoundingClientRect();
+      return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+    };
+    dialog.addEventListener('pointerdown', event => {
+      pointerDownOutside = event.button === 0 && isOutside(event);
+    });
+    dialog.addEventListener('click', event => {
+      const dismiss = pointerDownOutside && isOutside(event);
+      pointerDownOutside = false;
+      if (dismiss && canClose()) onClose();
+    });
+  }
+
+  contractClose.addEventListener('click', () => {
+    if (!contractBusy) contract.close();
   });
+  bindBackdropDismiss(contract, () => !contractBusy, () => contract.close());
   contract.addEventListener('cancel', event => { if (contractBusy) event.preventDefault(); });
+  contract.addEventListener('close', () => {
+    if (contract.open) return;
+    deliveryDraft?.destroy();
+    deliveryDraft = null;
+  });
+  signal?.addEventListener('abort', () => deliveryDraft?.destroy(), {once: true});
   function drawSignature(nickname) {
     const signature = contract.querySelector('.signature');
     let hash = 2166136261;
@@ -178,11 +261,13 @@ function mountHall(page, signal) {
     if (sign.disabled || currentRole === 'reader') return;
     const quest = inspectedQuest;
     sign.disabled = contractBusy = true;
+    contractClose.hidden = true;
     let nickname = 'guest';
     try {
       if (!offline) nickname = (await guildRequest('action', { id: quest.id, action: 'take' })).nickname;
     } catch (problem) {
       contractBusy = false;
+      contractClose.hidden = false;
       if (problem.status === 409) {
         contract.close();
         await openBoard(false);
@@ -199,17 +284,20 @@ function mountHall(page, signal) {
     contractStatus.classList.add('visually-hidden');
     sign.hidden = true;
     drawSignature(nickname);
+    if (page.isConnected) playCue('ink');
     await Promise.all(contract.querySelector('.signature').getAnimations({subtree:true}).map(effect => effect.finished));
     await pause(3000);
     await sealContract();
-    speech.textContent = `「${quest.name}」就交给你了。办完来找我交差。`;
     await closeBoard();
+    if (page.isConnected && signedIn) speech.textContent = `「${quest.name}」` + keeperReply('take');
   });
 
   async function sealContract() {
     contract.classList.add('folding');
+    if (page.isConnected) playCue('fold');
     await Promise.all(contract.querySelector('.scroll-sheet').getAnimations({subtree:true}).map(effect => effect.finished));
     contract.classList.add('sealed');
+    if (page.isConnected) playCue('seal');
     contract.querySelector('.wax').hidden = false;
     await pause(950);
     contract.classList.add('departing');
@@ -218,22 +306,55 @@ function mountHall(page, signal) {
   }
 
   async function openBoard(delivering) {
+    const opening = ++boardCommand;
     if (!offline) {
       try {
         const result = await guildRequest('quests');
-        if (!signedIn) return;
+        if (!signedIn || signal.aborted || opening !== boardCommand) return;
         currentRole = result.role;
-        page.querySelector('#manage').hidden = currentRole !== 'admin';
         quests = result.quests;
         progress = Object.fromEntries(quests.map(q => [q.id, q.status]));
       } catch (problem) {
-        reportProblem(problem);
+        if (opening === boardCommand) reportProblem(problem);
         return;
       }
     }
+    let incoming = delivering && sharedPicture ? await sharedPicture.pending() : null;
+    if (!page.isConnected || !signedIn || opening !== boardCommand) return;
     boardTitle.textContent = delivering ? '交付任务' : '领取任务';
     entries.replaceChildren();
-    const available = quests.filter(quest => delivering ? progress[quest.id] === 'taken' : !progress[quest.id] && remainingSlots(quest) > 0);
+    const available = delivering
+      ? quests.filter(quest => progress[quest.id] === 'taken')
+      : [
+          ...quests.filter(quest => !progress[quest.id] && remainingSlots(quest) > 0),
+          ...quests.filter(quest => !progress[quest.id] && remainingSlots(quest) === 0),
+        ];
+    let sharingBusy = false;
+    const shareNotice = document.createElement('section');
+    shareNotice.className = 'empty';
+    const shareStatus = document.createElement('p');
+    shareStatus.setAttribute('role', 'status');
+    async function removeIncoming() {
+      await sharedPicture.remove(incoming);
+      incoming = null;
+      shareNotice.remove();
+    }
+    if (incoming) {
+      const instruction = currentRole === 'reader' ? '只读账号可移除图片。' : '选择委托，将图片添加到交付草稿。';
+      shareStatus.textContent = `已收到「${incoming.file.name}」。${instruction}`;
+      const discard = document.createElement('button');
+      discard.type = 'button';
+      discard.textContent = '移除分享图片';
+      discard.addEventListener('click', async () => {
+        if (sharingBusy) return;
+        sharingBusy = discard.disabled = true;
+        try { await removeIncoming(); }
+        catch { shareStatus.textContent = '暂时无法移除分享图片，请重试。'; }
+        finally { sharingBusy = discard.disabled = false; }
+      });
+      shareNotice.append(shareStatus, discard);
+      entries.append(shareNotice);
+    }
     for (const quest of available) {
       const plank = document.createElement('button');
       plank.type = 'button';
@@ -242,17 +363,57 @@ function mountHall(page, signal) {
       const mark = document.createElement('span');
       mark.className = 'illuminated';
       mark.textContent = quest.mark;
-      plank.append(mark, document.createTextNode(quest.name));
-      plank.addEventListener('click', () => inspectContract(quest, delivering));
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'plank-title';
+      titleSpan.textContent = quest.name;
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'plank-meta';
+      const slots = remainingSlots(quest);
+      metaSpan.textContent = delivering
+        ? (quest.review_status === 'rejected' ? `${quest.coins} 铜币 · 已打回，待重交` : `${quest.coins} 铜币 · 待交付`)
+        : slots > 0
+          ? `${quest.coins} 铜币 · 余 ${slots}/${quest.capacity ?? 1}`
+          : `${quest.coins} 铜币 · 已满额`;
+      plank.append(mark, titleSpan, metaSpan);
+      plank.addEventListener('click', async () => {
+        if (!incoming || currentRole === 'reader') { inspectContract(quest, delivering); return; }
+        if (sharingBusy) return;
+        sharingBusy = true;
+        try {
+          const current = await sharedPicture.pending();
+          if (!board.open || !shareNotice.isConnected) return;
+          if (!current || current.id !== incoming.id || current.owner !== incoming.owner) {
+            incoming = null;
+            shareNotice.remove();
+            inspectContract(quest, delivering);
+            return;
+          }
+          if (await attachSharedPicture(quest, current.file)) {
+            try { await removeIncoming(); }
+            catch { contractStatus.textContent = '图片已加入草稿，可在任务板移除暂存的图片。'; }
+          }
+        } catch { shareStatus.textContent = '无法读取分享图片，请重试。'; }
+        finally { sharingBusy = false; }
+      });
       entries.append(plank);
     }
     if (!available.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
       const message = document.createElement('p');
-      message.textContent = !quests.length ? '暂无委托，等待管理员发布。' : allDone() ? finished : delivering ? '你还没接差事。' : '暂无可领取的委托。';
+      const pendingReviewCount = quests.filter(quest => progress[quest.id] === 'submitted').length;
+      message.textContent = !quests.length
+        ? '暂无委托，等待管理员发布。'
+        : allDone()
+          ? finished
+          : delivering
+            ? (pendingReviewCount ? '已提交的交付正在等待审核，通过后将自动发放铜币。' : '你还没接差事。')
+            : '暂无可领取的委托。';
       empty.append(message);
-      if (quests.length && !allDone()) {
+      const canSwap = delivering
+        ? quests.some(q => !progress[q.id] && remainingSlots(q) > 0)
+        : quests.some(q => progress[q.id] === 'taken');
+      if (canSwap) {
         const swap = document.createElement('button');
         swap.type = 'button';
         swap.textContent = delivering ? '去领取' : '去交付';
@@ -261,6 +422,7 @@ function mountHall(page, signal) {
       }
       entries.append(empty);
     }
+    showInstall?.(!delivering);
     if (!board.open) {
       board.showModal();
       hall.classList.add('board-raised');
@@ -276,6 +438,7 @@ function mountHall(page, signal) {
 
   async function closeBoard() {
     if (!board.open || board.inert) return;
+    boardCommand++;
     board.inert = true;
     hall.classList.remove('board-raised');
     if (boardLift) {
@@ -293,6 +456,7 @@ function mountHall(page, signal) {
   take.addEventListener('click', () => openBoard(false));
   turnIn.addEventListener('click', () => openBoard(true));
   page.querySelector('#lower').addEventListener('click', closeBoard);
+  bindBackdropDismiss(board, () => !contract.open && !board.inert, closeBoard);
   board.addEventListener('cancel', event => {
     event.preventDefault();
     closeBoard();
@@ -308,15 +472,19 @@ function mountHall(page, signal) {
   }
 
   function showPage(moveFocus = false) {
+    if (integratedGuild && !signedIn) {
+      location.assign('/login?portal=association');
+      return;
+    }
     const route = signedIn ? '#/home' : '#/login';
     if (!page.isConnected) return;
     if (location.hash !== route) history.replaceState(null, '', route);
-    login.hidden = signedIn;
+    login.hidden = signedIn || integratedGuild;
     hall.hidden = !signedIn;
-    page.querySelector('#rewards').hidden = offline;
-    page.querySelector('#profile-link').hidden = offline;
-    page.querySelector('#manage').hidden = offline || currentRole !== 'admin';
-    page.querySelector('#online').hidden = !offline;
+    page.querySelectorAll('[data-local-admin]').forEach(link => {
+      link.hidden = integratedGuild || offline || !signedIn || currentRole !== 'admin';
+    });
+    syncTavernChrome();
     document.title = (signedIn ? '酒馆吧台' : '登录') + ' · 巡天御风冒险家协会';
     if (moveFocus) (signedIn ? page.querySelector('#hall-title') : account).focus();
   }
@@ -329,7 +497,11 @@ function mountHall(page, signal) {
   function reportProblem(problem) {
     if (problem.status === 401) {
       setSession(false);
-      theme.pause();
+      stopGuildSounds();
+      if (integratedGuild) {
+        location.assign('/login?portal=association');
+        return;
+      }
       showPage(true);
     }
     (signedIn ? speech : error).textContent = problem.message;
@@ -340,7 +512,13 @@ function mountHall(page, signal) {
     if (login.inert || signedIn) return;
     if (!offline) {
       form.inert = true;
-      try { currentRole = (await guildRequest('login', { name: account.value, password: password.value })).role; }
+      try {
+        const result = await guildRequest('login', {
+          name: account.value, password: password.value, next: new URLSearchParams(location.search).get('next')
+        });
+        if (result.redirect && result.redirect !== '/association/') { location.assign(result.redirect); return; }
+        currentRole = result.role;
+      }
       catch (problem) { error.textContent = problem.message; return; }
       finally { form.inert = false; }
     } else if (account.value.trim() !== 'guest' || password.value !== 'tavern') {
@@ -357,28 +535,147 @@ function mountHall(page, signal) {
     arrive();
   });
 
-  page.querySelector('#logout').addEventListener('click', async () => {
-    if (!offline) {
-      try { await guildRequest('logout', {}); }
-      catch (problem) { reportProblem(problem); return; }
-    }
-    theme.pause();
-    theme.currentTime = 0;
-    setSession(false);
-    progress = {};
-    if (offline) saveProgress();
-    showPage(true);
-  });
+  if (!integratedGuild) {
+    page.querySelectorAll('#logout, [data-action="logout"]').forEach(button => button.addEventListener('click', async event => {
+      event.preventDefault();
+      if (!offline) {
+        try { await guildRequest('logout', {}); }
+        catch (problem) { reportProblem(problem); return; }
+      }
+      stopGuildSounds();
+      theme.currentTime = 0;
+      setSession(false);
+      progress = {};
+      if (offline) saveProgress();
+      showPage(true);
+    }));
+  }
   window.addEventListener('hashchange', () => showPage(), {signal});
   speech.textContent = allDone() ? finished : greeting;
   async function initializeHall() {
     if (!offline) {
-      page.querySelector('#login-hint').textContent = '使用管理员分配的协会账号登录';
-      try { currentRole = (await guildRequest('me')).role; signedIn = true; }
+      try {
+        const [me, meta] = await Promise.all([
+          guildRequest('me'),
+          integratedGuild ? guildRequest('session-meta').catch(() => null) : Promise.resolve(null),
+        ]);
+        currentRole = me.role;
+        isInternalUser = meta?.account_type === 'internal';
+        signedIn = true;
+      }
       catch (problem) { if (problem.status !== 401) error.textContent = problem.message; }
     }
-    showPage();
-    if (page.isConnected && signedIn) startGuildMusic();
+    if (signedIn && location.hash === '#arrive') await arrive();
+    else showPage();
+    if (page.isConnected && signedIn) {
+      window.XTYFPwaFavorites?.showLink(page.querySelector('#tavern-offline-favorites'));
+      startGuildMusic();
+      if (sharedPicture) {
+        const arrival = sharedPicture.arrival();
+        const incoming = await sharedPicture.pending();
+        if (!page.isConnected || !signedIn) return;
+        if (arrival.message) speech.textContent = arrival.message;
+        else if (incoming) speech.textContent = '收到一张分享图片，可以在交付任务时添加到草稿。';
+        else if (arrival.id) speech.textContent = '这张分享图片已处理或已过期。';
+        if (incoming && arrival.id === incoming.id) {
+          await openBoard(true);
+          return;
+        }
+      }
+      const url = new URL(location.href);
+      const view = url.searchParams.get('view');
+      if (integratedGuild && (view === 'commissions' || view === 'deliveries')) {
+        url.searchParams.delete('view');
+        history.replaceState(history.state, '', url);
+        await openBoard(view === 'deliveries');
+      }
+    }
   }
   initializeHall();
+}
+
+function setupAccountDialog(page, account, password, id) {
+  const signup = id === 'signup';
+  const action = signup ? 'register' : 'password-reset';
+  const dialog = page.querySelector(`#${id}`);
+  const form = page.querySelector(`#${id}-form`);
+  const send = page.querySelector(`#send-${id}-code`);
+  const feedback = page.querySelector(`#${id}-status`);
+  const success = page.querySelector('#signup-success');
+  const opener = page.querySelector(`#open-${id}`);
+  const {email, code} = form.elements;
+  const identifier = form.elements[signup ? 'username' : 'student'];
+  if (!signup && integratedGuild) {
+    identifier.parentElement.firstChild.textContent = '登录账号';
+    identifier.removeAttribute('pattern');
+    identifier.inputMode = 'text';
+    identifier.maxLength = 64;
+    form.elements.password.removeAttribute('pattern');
+    form.elements.password.maxLength = 1024;
+    form.elements.password.parentElement.firstChild.textContent = '新密码（至少 8 位）';
+  }
+  const codeField = page.querySelector('#signup-code-field');
+  const submit = form.querySelector('[type="submit"]');
+  function setCodeVisible(visible) {
+    codeField.hidden = code.disabled = submit.disabled = !visible;
+    code.value = '';
+    send.textContent = visible ? '重新发送验证码' : '发送验证码';
+    send.setAttribute('aria-expanded', String(visible));
+  }
+  if (signup) {
+    for (const field of [identifier, email]) {
+      field.addEventListener('input', () => {
+        setCodeVisible(false);
+        feedback.textContent = '';
+      });
+    }
+  }
+  opener.addEventListener('click', () => {
+    feedback.textContent = '';
+    success.textContent = '';
+    if (!signup) identifier.value = account.value;
+    dialog.showModal();
+  });
+  page.querySelector(`#close-${id}`).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => {
+    if (form.inert) event.preventDefault();
+  });
+  async function request(action, data, done) {
+    if (form.inert) return;
+    form.inert = true;
+    feedback.textContent = action.endsWith('/code') ? '正在发送验证码…' : '正在提交…';
+    try {
+      const result = await guildRequest(action, data);
+      form.inert = false;
+      done(result);
+    } catch (problem) {
+      feedback.textContent = problem.message;
+    } finally {
+      form.inert = false;
+    }
+  }
+  send.addEventListener('click', () => {
+    if (!identifier.reportValidity() || (signup && !email.reportValidity())) return;
+    const data = signup ? {username: identifier.value, email: email.value} : {account: identifier.value};
+    request(action + '/code', data, () => {
+      if (signup) setCodeVisible(true);
+      feedback.textContent = signup ? '验证码已发送，请查收邮件。' :
+        '如该账号已绑定邮箱，请查收验证码。若未收到，可在 60 秒后重试。';
+      code.focus();
+    });
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (signup && code.disabled) return;
+    request(action, Object.fromEntries(new FormData(form)), result => {
+      form.reset();
+      if (signup) setCodeVisible(false);
+      dialog.close();
+      page.querySelector('#error').textContent = '';
+      account.value = result.name;
+      password.value = '';
+      success.textContent = signup ? '注册成功，请输入密码登录。' : '密码已重置，请使用新密码登录。';
+      password.focus();
+    });
+  });
 }

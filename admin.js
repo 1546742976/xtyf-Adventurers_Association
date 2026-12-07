@@ -60,22 +60,49 @@ function mountAdmin(page) {
   }
   deliveriesToggle.addEventListener('click', () => showDeliveries(deliveriesToggle.getAttribute('aria-expanded') !== 'true'));
 
+  function deliveryStatus(row) {
+    if (row.status === 'done') return '已完成';
+    if (row.status === 'submitted') return '待审核';
+    return row.review_status === 'rejected' ? '已退回' : '已领取';
+  }
+
+  function reviewForm(row) {
+    const form = document.createElement('form');
+    const label = element('label', '审核备注（退回时必填）');
+    const note = document.createElement('textarea');
+    note.maxLength = 300;
+    note.required = true;
+    label.append(note);
+    const approve = element('button', '通过并发放铜币');
+    approve.value = 'approve';
+    approve.formNoValidate = true;
+    const reject = element('button', '退回');
+    reject.value = 'reject';
+    form.append(label, approve, reject);
+    bind(form, 'review', event => ({
+      id: row.submission, submitted_at: row.submitted_at, decision: event.submitter?.value, note: note.value
+    }), '审核结果已保存');
+    return form;
+  }
+
   function renderDeliveries(state) {
     const list = page.querySelector('#deliveries');
     list.replaceChildren();
     const titles = new Map(state.quests.map(q => [q.id, q.name]));
-    const deliveries = state.progress.filter(row => row.status === 'done');
+    const deliveries = state.progress.filter(row => row.submission || row.status === 'done');
     if (!deliveries.length) list.append(element('p', '还没有已交付的任务。'));
     for (const row of deliveries) {
       const card = document.createElement('article');
       const title = titles.get(row.quest);
-      const owner = `${row.name} · ${new Date(row.updated * 1000).toLocaleString('zh-CN')}`;
+      const owner = `${row.name} · ${deliveryStatus(row)} · ${new Date((row.submitted_at || row.updated) * 1000).toLocaleString('zh-CN')}`;
       card.append(element('h3', title), element('p', owner));
       if (row.submission) {
         const open = element('button', '预览交付图片');
         open.setAttribute('aria-haspopup', 'dialog');
         open.addEventListener('click', () => previewMaterial(row, title, owner));
         card.append(element('p', '完成备注：' + row.note), open);
+        if (row.review_note) card.append(element('p', '审核备注：' + row.review_note));
+        if (!integratedGuild && row.status === 'submitted') card.append(reviewForm(row));
       } else card.append(element('p', '历史交付，无附件记录'));
       list.append(card);
     }
@@ -105,7 +132,7 @@ function mountAdmin(page) {
       bind(limits, 'capacity', () => ({id: quest.id, capacity: Number(input.value)}), '人数上限已更新');
       records.append(limits);
       for (const row of rows) {
-        records.append(element('p', `${row.name} · ${row.status === 'done' ? '已交付' : '已领取'} · ${new Date(row.updated * 1000).toLocaleString('zh-CN')}`));
+        records.append(element('p', `${row.name} · ${deliveryStatus(row)} · ${new Date(row.updated * 1000).toLocaleString('zh-CN')}`));
       }
     }
     const users = page.querySelector('#users');
@@ -129,7 +156,7 @@ function mountAdmin(page) {
       if (form.inert) return;
       form.inert = true;
       try {
-        await guildRequest(path, values());
+        await guildRequest(path, values(event));
         form.reset();
         notice.textContent = success;
         await refresh();

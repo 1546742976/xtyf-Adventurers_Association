@@ -3,7 +3,7 @@ function mountRewards(page) {
   const notice = page.querySelector('#notice');
   const mail = page.querySelector('#mail');
   const pending = new Map();
-  const labels = {pending:'邮件待发送',failed:'邮件发送失败，等待重试',sent:'邮件已发送'};
+  const mailLabels = {pending: '邮件待发送', failed: '邮件发送失败，等待重试', sent: '邮件已发送'};
 
   function node(tag, text) {
     const el = document.createElement(tag);
@@ -29,35 +29,51 @@ function mountRewards(page) {
 
   async function refresh() {
     const state = await guildRequest('rewards');
-    const admin = state.role === 'admin';
+    const admin = !integratedGuild && state.role === 'admin';
     shop.hidden = false;
-    page.querySelector('#balance').textContent = `我的余额 · ${state.balance} 铜币`;
     page.querySelector('#management').hidden = !admin;
+    page.querySelector('#balance').textContent = `我的余额 · ${state.balance} 铜币`;
     const catalogue = page.querySelector('#catalogue');
     catalogue.replaceChildren();
-    if (!state.items.length) catalogue.append(node('p','暂无上架奖赏。'));
+    if (!state.items.length) catalogue.append(node('p', '暂无上架奖赏。'));
     for (const item of state.items) {
-      const card = node('article','');
+      const card = node('article', '');
+      const photo = node('a', '');
+      photo.href = `api/rewards/photo/${item.id}?raw=1&photo=${item.photo_revision}`;
+      photo.dataset.imagePreview = '';
+      photo.dataset.imageRevalidate = '';
+      photo.dataset.imageName = item.title;
+      photo.setAttribute('aria-label', `查看「${item.title}」大图`);
       const img = new Image();
       img.alt = item.title;
-      guildRequest('rewards/photo/' + item.id).then(result => { img.src = result.image; })
-        .catch(() => { img.alt = '照片暂时无法加载'; });
+      img.loading = 'lazy';
+      img.src = photo.href;
+      photo.append(img);
       const buy = actionButton('兑换', async () => {
-        if (!confirm(`用 ${item.price} 铜币兑换「${item.title}」？`)) return;
-        if (!pending.has(item.id)) pending.set(item.id,crypto.randomUUID());
+        const question = integratedGuild
+          ? `申请兑换「${item.title}」？将预留 ${item.price} 铜币及 1 件库存，等待审核。`
+          : `用 ${item.price} 铜币兑换「${item.title}」？`;
+        if (!confirm(question)) return;
+        if (!pending.has(item.id)) pending.set(item.id, crypto.randomUUID());
+        let order;
         try {
-          await guildRequest('rewards/redeem',{id:item.id, request:pending.get(item.id)});
+          order = await guildRequest('rewards/redeem', { id: item.id, price: item.price, request: pending.get(item.id) });
         } catch (problem) {
           if (problem.status === 409) await refresh();
           throw problem;
         }
         pending.delete(item.id);
-        notice.textContent = `已兑换「${item.title}」，花费 ${item.price} 铜币。`;
+        playCue('coins');
+        notice.textContent = {
+          pending: '兑换申请已提交，库存和铜币已预留，请等待审核。',
+          approved: '兑换已通过，请查看兑换记录。',
+          cancelled: '该兑换申请已撤销，请查看兑换记录。',
+        }[order.status] || '兑换记录已更新。';
         await refresh();
       });
       buy.disabled = item.stock === 0 || state.role === 'reader' || state.balance < item.price;
       if (buy.disabled) buy.textContent = !item.stock ? '已兑完' : state.role === 'reader' ? '只读账号' : '铜币不足';
-      card.append(img,node('h3',item.title),node('p',item.price + ' 铜币 · 剩余 ' + item.stock + ' 件'),buy);
+      card.append(photo, node('h3', item.title), node('p', item.price + ' 铜币 · 剩余 ' + item.stock + ' 件'), buy);
       if (admin) {
         const form = document.createElement('form');
         const label = node('label', '调整库存（件）');
@@ -85,9 +101,10 @@ function mountRewards(page) {
     }
     const history = page.querySelector('#history');
     history.replaceChildren();
-    if (!state.history.length) history.append(node('p','暂无兑换记录。'));
+    if (!state.history.length) history.append(node('p', '暂无兑换记录。'));
     for (const order of state.history) {
-      history.append(node('p',`#${order.id} · ${order.member} · ${order.title} · ${order.cost} 铜币 · ${new Date(order.created*1000).toLocaleString('zh-CN')}${admin ? ' · '+labels[order.mail] : ''}`));
+      const record = describeGuildRedemption(order);
+      history.append(node('p', admin ? `#${order.id} · ${order.member} · ${record} · ${mailLabels[order.mail] || order.mail}` : `#${order.id} · ${record}`));
     }
     if (admin) {
       page.querySelector('#mail-state').textContent = state.config ? '已启用兑换邮件提醒。' : '尚未设置邮箱。设置完成后将补发待发送的兑换提醒。';
